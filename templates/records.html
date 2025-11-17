@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Weather Records (CRUD)</h2>
+
+<form method="post" action="/records/create">
+  <div class="row">
+    <div>
+      <label>
+        Location (text or "lat,lon")
+        <input name="raw_location" required placeholder="Chicago or 41.8781,-87.6298">
+      </label>
+    </div>
+    <div>
+      <label>Unit
+        <select name="unit">
+          <option value="fahrenheit">Fahrenheit</option>
+          <option value="celsius">Celsius</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Start date<input type="date" name="start" required></label></div>
+    <div><label>End date<input type="date" name="end" required></label></div>
+  </div>
+  <div class="row">
+    <div><label>Your name (optional)<input name="user_name" placeholder="Wenjun"></label></div>
+  </div>
+  <button type="submit">Create & Fetch</button>
+</form>
+
+{% if error %}
+<article class="secondary" style="margin-top:1rem"><strong>Error:</strong> {{ error }}</article>
+{% endif %}
+
+<h3 style="margin-top:2rem">Saved Queries</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>When</th>
+      <th>Location</th>
+      <th>Dates</th>
+      <th>Unit</th>
+      <th>Details (stored result)</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for vm in view_models %}
+    {% set r = vm.record %}
+    <tr>
+      <td>{{ r.id }}</td>
+      <td><small class="muted">{{ r.created_at }}</small></td>
+      <td>{{ r.location_name }}<br><small class="muted">({{ r.latitude }}, {{ r.longitude }})</small></td>
+      <td>{{ r.start_date }} → {{ r.end_date }}</td>
+      <td>{{ r.unit }}</td>
+      <td>
+        <details>
+          <summary>Expand</summary>
+          {% if vm.current %}
+            <p style="margin:.5rem 0 0 0"><strong>Current (at save time):</strong>
+              {{ vm.current.temperature }}° {{ r.unit|title }},
+              {{ vm.current.condition }},
+              wind {{ vm.current.windspeed }} {{ vm.current.windunit }}
+              {% if vm.current.winddir is not none %} ({{ vm.current.winddir }}°){% endif %}
+            </p>
+          {% endif %}
+
+          {% if vm.daily and vm.daily|length > 0 %}
+            <div style="overflow:auto; max-width:80vw">
+              <table>
+                <thead>
+                  <tr><th>Date</th><th>Min</th><th>Max</th><th>Condition</th><th>Precip Prob</th></tr>
+                </thead>
+                <tbody>
+                {% for d in vm.daily %}
+                  <tr>
+                    <td>{{ d.date }}</td>
+                    <td>{{ d.tmin }}°</td>
+                    <td>{{ d.tmax }}°</td>
+                    <td>{{ d.condition }}</td>
+                    <td>{% if d['pop'] is not none %}{{ d['pop'] }}%{% else %}-{% endif %}</td>
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="muted">No daily data stored.</p>
+          {% endif %}
+
+          <p style="margin:.5rem 0">
+            <a href="/records/{{ r.id }}" target="_blank">View raw JSON</a>
+          </p>
+        </details>
+      </td>
+      <td>
+        <details role="list">
+          <summary>Update</summary>
+          <ul>
+            <li>
+              <form method="post" action="/records/{{ r.id }}/update">
+                <input name="raw_location" placeholder="new location (optional)">
+                <input name="start" type="date">
+                <input name="end" type="date">
+                <select name="unit">
+                  <option value="">(keep)</option>
+                  <option value="fahrenheit">Fahrenheit</option>
+                  <option value="celsius">Celsius</option>
+                </select>
+                <button type="submit">Save</button>
+              </form>
+            </li>
+          </ul>
+        </details>
+        <form method="post" action="/records/{{ r.id }}/delete" onsubmit="return confirm('Delete record {{ r.id }}?');" style="display:inline">
+          <button class="contrast" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

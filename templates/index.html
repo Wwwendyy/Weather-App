@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Current Weather & 5-Day Forecast</h2>
+
+<form method="get" action="/">
+  <div class="row">
+    <div>
+      <label>
+        Location (City/Zip/Landmark or "lat,lon")
+        <input type="text" name="q" placeholder="Evanston, IL or 41.8781,-87.6298" value="{{ q or '' }}" />
+      </label>
+      <small class="muted">Tip: click “Use My Location” for GPS.</small>
+    </div>
+    <div>
+      <label>
+        Units
+        <select name="unit">
+          <option value="fahrenheit" {% if unit=='fahrenheit' %}selected{% endif %}>Fahrenheit</option>
+          <option value="celsius" {% if unit=='celsius' %}selected{% endif %}>Celsius</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <button type="submit">Get Weather</button>
+  <button type="button" onclick="useMyLocation()">Use My Location</button>
+</form>
+
+{% if error %}
+<article class="secondary"><strong>Error:</strong> {{ error }}</article>
+{% endif %}
+
+{% if location %}
+<article>
+  <header>
+    <h3>{{ location.name }}
+      {% if location.admin1 %}<span class="chip">{{ location.admin1 }}</span>{% endif %}
+      {% if location.country %}<span class="chip">{{ location.country }}</span>{% endif %}
+    </h3>
+    <small class="muted">({{ location.latitude }}, {{ location.longitude }})</small>
+  </header>
+
+  {% if current %}
+  <p>
+    <strong>Current:</strong>
+    {{ current.temperature }}° {{ unit|title }},
+    {{ current.condition }},
+    wind {{ current.windspeed }} {{ current.windunit }}
+    {% if current.winddir is not none %} ({{ current.winddir }}°){% endif %},
+    at {{ current.time }}
+  </p>
+  {% endif %}
+
+  {% if daily %}
+  <h4>Next 5 days</h4>
+  <table>
+    <thead><tr><th>Date</th><th>Min</th><th>Max</th><th>Condition</th><th>Precip Prob</th></tr></thead>
+    <tbody>
+      {% for row in daily %}
+      <tr>
+        <td>{{ row.date }}</td>
+        <td>{{ row.tmin }}°</td>
+        <td>{{ row.tmax }}°</td>
+        <td>{{ row.condition }}</td>
+        <td>
+          {% if row['pop'] is not none %}
+            {{ row['pop'] }}%
+          {% else %}
+            -
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <!-- 地图卡片 -->
+  <div style="margin-top:1rem">
+    <article style="padding:0; overflow:hidden; border-radius:12px;">
+      <div id="map"></div>
+    </article>
+    <small class="muted">Map: OpenStreetMap + Leaflet</small>
+  </div>
+
+  <p style="margin-top:.5rem">
+    <a target="_blank" href="https://www.youtube.com/results?search_query={{ (location.name ~ ' travel guide') | urlencode }}">YouTube: {{ location.name }} travel</a>
+  </p>
+</article>
+
+<script>
+function useMyLocation(){
+  if(!navigator.geolocation){ alert("Geolocation not supported."); return; }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    const {latitude, longitude}=pos.coords;
+    const u = new URL(window.location.href);
+    u.searchParams.set('q', latitude.toFixed(4)+','+longitude.toFixed(4));
+    window.location.href = u.toString();
+  }, function(err){ alert("Could not get location: "+err.message); });
+}
+
+// 等 DOM 渲染完再创建地图，避免空白
+document.addEventListener('DOMContentLoaded', function(){
+  {% if location %}
+    var lat = {{ location.latitude|float }};
+    var lon = {{ location.longitude|float }};
+    var map = L.map('map', { scrollWheelZoom: true }).setView([lat, lon], 11);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    var marker = L.marker([lat, lon]).addTo(map)
+      .bindPopup('{{ location.name|e }}').openPopup();
+
+    {% if location.bbox %}
+      try {
+        var bbox = {{ location.bbox|tojson }};
+        var west, south, east, north;
+        if (Array.isArray(bbox) && bbox.length >= 4) {
+          west = bbox[0]; south = bbox[1]; east = bbox[2]; north = bbox[3];
+        } else if (bbox && typeof bbox === 'object') {
+          west = bbox.west ?? bbox.min_lon ?? bbox.longitude_min ?? bbox[0];
+          south = bbox.south ?? bbox.min_lat ?? bbox.latitude_min ?? bbox[1];
+          east = bbox.east ?? bbox.max_lon ?? bbox.longitude_max ?? bbox[2];
+          north = bbox.north ?? bbox.max_lat ?? bbox.latitude_max ?? bbox[3];
+        }
+        if ([west,south,east,north].every(function(v){return typeof v === 'number'})) {
+          var bounds = L.latLngBounds([[south, west],[north, east]]);
+          L.rectangle(bounds, { weight: 1 }).addTo(map);
+          map.fitBounds(bounds, { padding: [20, 20] });
+        }
+      } catch(e) { /* ignore */ }
+    {% endif %}
+  {% endif %}
+});
+</script>
+{% endif %}
+{% endblock %}
